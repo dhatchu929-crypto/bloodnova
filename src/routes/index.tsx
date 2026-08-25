@@ -77,6 +77,8 @@ interface BloodRequest {
   urgency: keyof typeof URGENCY_WINDOW;
 }
 
+type ContactChannel = "SMS" | "WhatsApp" | "Call";
+
 function daysAgo(n: number): string {
   const d = new Date();
   d.setDate(d.getDate() - n);
@@ -111,14 +113,34 @@ function scoreColor(s: number): string {
 
 function normalizeIndianPhone(phone: string): string {
   const digits = phone.replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("0")) return `91${digits.slice(1)}`;
   if (digits.length === 10) return `91${digits}`;
   if (digits.length === 12 && digits.startsWith("91")) return digits;
   return digits;
 }
 
+function phoneForLink(phone: string): string {
+  const normalized = normalizeIndianPhone(phone);
+  return normalized ? `+${normalized}` : "";
+}
+
 function createDonorMessage(match: Match, request: BloodRequest): string {
   const urgencyLabel = request.urgency.toUpperCase();
   return `URGENT BLOOD REQUEST: ${request.units} unit(s) of ${request.group} blood needed in ${request.city}. You matched as ${match.group} donor (${match.dist} km away). Priority: ${urgencyLabel}. Please reply if you can donate immediately.`;
+}
+
+function createWhatsAppUrl(match: Match, request: BloodRequest): string {
+  return `https://wa.me/${normalizeIndianPhone(match.phone)}?text=${encodeURIComponent(
+    createDonorMessage(match, request)
+  )}`;
+}
+
+function createSmsUrl(match: Match, request: BloodRequest): string {
+  return `sms:${phoneForLink(match.phone)}?&body=${encodeURIComponent(createDonorMessage(match, request))}`;
+}
+
+function createCallUrl(match: Match): string {
+  return `tel:${phoneForLink(match.phone)}`;
 }
 
 function daysSince(dateStr: string): number {
@@ -567,14 +589,20 @@ function MatchCard({
   index,
   onNotify,
   notified,
-  messageUrl,
+  smsUrl,
+  whatsappUrl,
+  callUrl,
 }: {
   match: Match;
   index: number;
-  onNotify: (match: Match) => void;
+  onNotify: (match: Match, channel: ContactChannel) => void;
   notified: boolean;
-  messageUrl: string;
+  smsUrl: string;
+  whatsappUrl: string;
+  callUrl: string;
 }) {
+  const contactClass = "flex-1 rounded-[7px] border border-mint bg-transparent px-2 py-2 text-center text-[13px] font-medium text-mint-text transition-colors hover:bg-mint-dim";
+
   return (
     <div className="flex flex-col gap-2.5 rounded-[10px] border border-border bg-card p-4">
       <div className="flex items-center gap-2.5">
@@ -618,21 +646,39 @@ function MatchCard({
           donated {match.daysSince}d ago
         </span>
       </div>
-      <button
-        type="button"
-        disabled={notified}
-        onClick={() => {
-          onNotify(match);
-          window.open(messageUrl, "_blank", "noopener,noreferrer");
-        }}
-        className={`mt-0.5 rounded-[7px] border px-2 py-2 text-[13px] font-medium transition-colors ${
-          notified
-            ? "cursor-default border-border bg-transparent text-text-faint"
-            : "border-mint bg-transparent text-mint-text hover:bg-mint-dim"
-        }`}
-      >
-        {notified ? "Message opened ✓" : "Message donor"}
-      </button>
+      {notified && (
+        <div className="rounded-[7px] border border-border bg-surface-2 px-2 py-1.5 text-center font-mono text-[10.5px] uppercase tracking-[0.8px] text-mint-text">
+          Contact opened ✓
+        </div>
+      )}
+      <div className="mt-0.5 grid grid-cols-3 gap-2">
+        <a
+          href={smsUrl}
+          onClick={() => onNotify(match, "SMS")}
+          className={contactClass}
+          aria-label={`Send SMS to ${match.name}`}
+        >
+          SMS
+        </a>
+        <a
+          href={whatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => onNotify(match, "WhatsApp")}
+          className={contactClass}
+          aria-label={`Message ${match.name} on WhatsApp`}
+        >
+          WhatsApp
+        </a>
+        <a
+          href={callUrl}
+          onClick={() => onNotify(match, "Call")}
+          className={contactClass}
+          aria-label={`Call ${match.name}`}
+        >
+          Call
+        </a>
+      </div>
     </div>
   );
 }
@@ -646,7 +692,7 @@ function ResultsSection({
 }: {
   matches: Match[];
   urgency: keyof typeof URGENCY_WINDOW;
-  onNotify: (match: Match) => void;
+  onNotify: (match: Match, channel: ContactChannel) => void;
   notifiedIds: Set<string>;
   request: BloodRequest;
 }) {
@@ -680,9 +726,9 @@ function ResultsSection({
               index={i}
               onNotify={onNotify}
               notified={notifiedIds.has(match.phone)}
-              messageUrl={`https://wa.me/${normalizeIndianPhone(match.phone)}?text=${encodeURIComponent(
-                createDonorMessage(match, request)
-              )}`}
+              smsUrl={createSmsUrl(match, request)}
+              whatsappUrl={createWhatsAppUrl(match, request)}
+              callUrl={createCallUrl(match)}
             />
           ))}
         </div>
@@ -826,10 +872,12 @@ function Index() {
     }, 50);
   };
 
-  const handleNotify = (match: Match) => {
-    setNotifiedIds((prev) => new Set(prev).add(match.phone));
-    setNotifiedCount((c) => c + 1);
-    showToast(`Opening WhatsApp message for ${match.name} (${match.phone}).`);
+  const handleNotify = (match: Match, channel: ContactChannel) => {
+    if (!notifiedIds.has(match.phone)) {
+      setNotifiedIds((prev) => new Set(prev).add(match.phone));
+      setNotifiedCount((c) => c + 1);
+    }
+    showToast(`Opening ${channel} for ${match.name}. Tap send in your messaging app.`);
   };
 
   return (
