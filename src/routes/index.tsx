@@ -1,24 +1,828 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
+  head: () => ({
+    meta: [
+      { title: "AI Emergency Blood Network" },
+      { name: "description", content: "AI-assisted donor matching and dispatch console for emergency blood supply." },
+      { property: "og:title", content: "AI Emergency Blood Network" },
+      { property: "og:description", content: "AI-assisted donor matching and dispatch console for emergency blood supply." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
   component: Index,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+
+const CITIES: Record<string, [number, number]> = {
+  Chennai: [13.0827, 80.2707],
+  Bengaluru: [12.9716, 77.5946],
+  Hyderabad: [17.385, 78.4867],
+  Mumbai: [19.076, 72.8777],
+  Coimbatore: [11.0168, 76.9558],
+  Pune: [18.5204, 73.8567],
+  Delhi: [28.7041, 77.1025],
+  Kolkata: [22.5726, 88.3639],
+  Vellore: [12.9165, 79.1325],
+  Madurai: [9.9252, 78.1198],
+};
+
+const COMPAT: Record<string, string[]> = {
+  "O-": ["O-"],
+  "O+": ["O+", "O-"],
+  "A-": ["A-", "O-"],
+  "A+": ["A+", "A-", "O+", "O-"],
+  "B-": ["B-", "O-"],
+  "B+": ["B+", "B-", "O+", "O-"],
+  "AB-": ["AB-", "A-", "B-", "O-"],
+  "AB+": ["AB+", "AB-", "A+", "A-", "B+", "B-", "O+", "O-"],
+};
+
+const BLOOD_GROUPS = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"];
+
+const URGENCY_WINDOW = {
+  critical: "Notify within 15 min · Critical",
+  urgent: "Notify within 1 hr · Urgent",
+  standard: "Notify within 4 hrs · Standard",
+};
+
+const URGENCY_COLOR = {
+  critical: "var(--red)",
+  urgent: "var(--amber)",
+  standard: "var(--mint)",
+};
+
+interface Donor {
+  name: string;
+  group: string;
+  city: string;
+  phone: string;
+  last: string;
+  available: boolean;
+}
+
+interface Match extends Donor {
+  score: number;
+  dist: number;
+  daysSince: number;
+  exact: boolean;
+}
+
+function daysAgo(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+
+function haversine([lat1, lon1]: [number, number], [lat2, lon2]: [number, number]): number {
+  const R = 6371;
+  const toRad = (x: number) => (x * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function initials(name: string): string {
+  return name
+    .split(" ")
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
+function scoreColor(s: number): string {
+  if (s >= 75) return "var(--mint)";
+  if (s >= 50) return "var(--amber)";
+  return "var(--red)";
+}
+
+function daysSince(dateStr: string): number {
+  return Math.round((Date.now() - new Date(dateStr).getTime()) / 86400000);
+}
+
+const INITIAL_DONORS: Donor[] = [
+  { name: "Arjun Menon", group: "O-", city: "Chennai", phone: "9876543210", last: daysAgo(120), available: true },
+  { name: "Priya Raman", group: "A+", city: "Chennai", phone: "9876500011", last: daysAgo(30), available: true },
+  { name: "Karthik Iyer", group: "B+", city: "Bengaluru", phone: "9845012233", last: daysAgo(200), available: true },
+  { name: "Sneha Rao", group: "AB+", city: "Hyderabad", phone: "9912345678", last: daysAgo(15), available: false },
+  { name: "Vignesh S", group: "O+", city: "Coimbatore", phone: "9843211122", last: daysAgo(180), available: true },
+  { name: "Divya Nair", group: "O-", city: "Bengaluru", phone: "9900112233", last: daysAgo(400), available: true },
+  { name: "Rahul Verma", group: "A-", city: "Mumbai", phone: "9820098765", last: daysAgo(60), available: false },
+  { name: "Meera Pillai", group: "B-", city: "Chennai", phone: "9962233445", last: daysAgo(95), available: true },
+  { name: "Aditya Kumar", group: "AB-", city: "Delhi", phone: "9811223344", last: daysAgo(150), available: true },
+  { name: "Lakshmi Devi", group: "O+", city: "Vellore", phone: "9791122334", last: daysAgo(500), available: true },
+  { name: "Farhan Sheikh", group: "B+", city: "Kolkata", phone: "9831122445", last: daysAgo(45), available: true },
+  { name: "Ritika Sharma", group: "A+", city: "Pune", phone: "9765544332", last: daysAgo(365), available: false },
+];
+
+function EcgSvg() {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
+    <svg
+      className="ecg block h-[26px] w-full"
+      viewBox="0 0 220 26"
+      xmlns="http://www.w3.org/2000/svg"
     >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
+      <path
+        d="M0,13 L40,13 L48,4 L56,22 L64,13 L90,13 L98,2 L106,24 L114,13 L220,13"
+        fill="none"
+        stroke="var(--mint)"
+        strokeWidth="1.6"
+        strokeDasharray="220"
+        strokeDashoffset="220"
+        className="animate-draw"
+      />
+    </svg>
+  );
+}
+
+function LiveClock() {
+  const [time, setTime] = useState("--:--:--");
+
+  useEffect(() => {
+    const tick = () => {
+      setTime(new Date().toLocaleTimeString("en-IN", { hour12: false }));
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <div className="font-mono text-[13px] text-mint-text flex items-center gap-2">
+      <span className="h-[7px] w-[7px] rounded-full bg-mint animate-blink" />
+      <span>
+        {time} · SYSTEM ONLINE
+      </span>
+    </div>
+  );
+}
+
+function StatStrip({
+  donorCount,
+  requestCount,
+  notifiedCount,
+  avgScore,
+}: {
+  donorCount: number;
+  requestCount: number;
+  notifiedCount: number;
+  avgScore: string;
+}) {
+  const stats = [
+    { num: donorCount, label: "Registered donors" },
+    { num: requestCount, label: "Requests logged" },
+    { num: notifiedCount, label: "Donors notified" },
+    { num: avgScore, label: "Avg match score" },
+  ];
+
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-4 border-t border-border-soft">
+      {stats.map((stat) => (
+        <div
+          key={stat.label}
+          className="border-r border-border-soft py-4 text-center last:border-r-0"
+        >
+          <div className="font-mono text-2xl font-semibold text-foreground">
+            {stat.num}
+          </div>
+          <div className="mt-0.5 text-[10.5px] uppercase tracking-[1.2px] text-muted-foreground">
+            {stat.label}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Header({
+  donorCount,
+  requestCount,
+  notifiedCount,
+  avgScore,
+}: {
+  donorCount: number;
+  requestCount: number;
+  notifiedCount: number;
+  avgScore: string;
+}) {
+  return (
+    <header className="border-b border-border bg-[linear-gradient(180deg,#0D1016_0%,#0B0D12_100%)] px-4 pt-5 md:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-3 pb-4">
+        <div className="flex items-center gap-3">
+          <div className="relative flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full border-2 border-red">
+            <div
+              className="h-[14px] w-[14px] bg-red"
+              style={{ clipPath: "polygon(50% 0%,90% 60%,50% 100%,10% 60%)" }}
+            />
+          </div>
+          <div>
+            <h1 className="font-display text-[30px] font-bold leading-none tracking-[0.5px]">
+              AI Emergency Blood Network
+            </h1>
+            <div className="font-mono text-xs uppercase tracking-[1.5px] text-muted-foreground mt-[3px]">
+              AI-assisted donor matching & dispatch console
+            </div>
+          </div>
+        </div>
+        <LiveClock />
+      </div>
+      <StatStrip
+        donorCount={donorCount}
+        requestCount={requestCount}
+        notifiedCount={notifiedCount}
+        avgScore={avgScore}
+      />
+    </header>
+  );
+}
+
+function Panel({
+  eyebrow,
+  title,
+  children,
+  right,
+}: {
+  eyebrow: string;
+  title: string;
+  children: React.ReactNode;
+  right?: React.ReactNode;
+}) {
+  return (
+    <section className="overflow-hidden rounded-[10px] border border-border bg-card">
+      <div className="flex items-center justify-between border-b border-border px-5 py-4">
+        <div>
+          <div className="font-mono text-[10px] uppercase tracking-[1.5px] text-text-faint mb-0.5">
+            {eyebrow}
+          </div>
+          <div className="font-display text-[19px] font-semibold tracking-[0.3px]">
+            {title}
+          </div>
+        </div>
+        {right}
+      </div>
+      <div className="px-5 py-[18px] pb-5">{children}</div>
+    </section>
+  );
+}
+
+function SelectField({
+  label,
+  value,
+  onChange,
+  children,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mb-4">
+      <label className="mb-1.5 block text-[11.5px] font-medium uppercase tracking-[0.4px] text-muted-foreground">
+        {label}
+      </label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full rounded-[7px] border border-border bg-surface-2 px-3 py-2.5 text-sm text-foreground focus:border-mint focus:outline-none"
+      >
+        {children}
+      </select>
+    </div>
+  );
+}
+
+function InputField({
+  label,
+  value,
+  onChange,
+  type = "text",
+  placeholder,
+  min,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: string;
+  placeholder?: string;
+  min?: string;
+}) {
+  return (
+    <div className="mb-4">
+      <label className="mb-1.5 block text-[11.5px] font-medium uppercase tracking-[0.4px] text-muted-foreground">
+        {label}
+      </label>
+      <input
+        type={type}
+        value={value}
+        min={min}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full rounded-[7px] border border-border bg-surface-2 px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-mint focus:outline-none"
       />
     </div>
   );
+}
+
+function RequestPanel({
+  onRunMatch,
+}: {
+  onRunMatch: (group: string, city: string, urgency: keyof typeof URGENCY_WINDOW) => void;
+}) {
+  const [group, setGroup] = useState("O-");
+  const [units, setUnits] = useState("2");
+  const [city, setCity] = useState("Chennai");
+  const [urgency, setUrgency] = useState<keyof typeof URGENCY_WINDOW>("critical");
+
+  return (
+    <Panel eyebrow="Step 1" title="New emergency request">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <SelectField label="Patient blood group" value={group} onChange={setGroup}>
+          {BLOOD_GROUPS.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </SelectField>
+        <InputField
+          label="Units required"
+          type="number"
+          min="1"
+          value={units}
+          onChange={setUnits}
+        />
+      </div>
+      <SelectField label="Hospital location" value={city} onChange={setCity}>
+        {Object.keys(CITIES).map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </SelectField>
+      <div className="mb-4">
+        <label className="mb-1.5 block text-[11.5px] font-medium uppercase tracking-[0.4px] text-muted-foreground">
+          Urgency level
+        </label>
+        <div className="flex gap-2">
+          {(["critical", "urgent", "standard"] as const).map((lvl) => {
+            const active = urgency === lvl;
+            const colorClasses = {
+              critical: active
+                ? "border-red bg-red-dim text-red-text"
+                : "border-border bg-surface-2 text-muted-foreground",
+              urgent: active
+                ? "border-amber bg-amber-dim text-amber-text"
+                : "border-border bg-surface-2 text-muted-foreground",
+              standard: active
+                ? "border-mint bg-mint-dim text-mint-text"
+                : "border-border bg-surface-2 text-muted-foreground",
+            };
+            return (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => setUrgency(lvl)}
+                className={`flex-1 rounded-[7px] border px-2 py-2.5 text-[13px] font-medium transition-all ${colorClasses[lvl]}`}
+              >
+                {lvl.charAt(0).toUpperCase() + lvl.slice(1)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => onRunMatch(group, city, urgency)}
+        className="w-full rounded-[7px] border-none bg-red px-4 py-3 font-display text-[17px] font-semibold tracking-[0.4px] text-white transition-opacity hover:opacity-88"
+      >
+        Run AI match
+      </button>
+    </Panel>
+  );
+}
+
+function DonorRegistryPanel({
+  donors,
+  onAddDonor,
+}: {
+  donors: Donor[];
+  onAddDonor: (donor: Donor) => void;
+}) {
+  const [showForm, setShowForm] = useState(false);
+  const [name, setName] = useState("");
+  const [group, setGroup] = useState("O+");
+  const [city, setCity] = useState("Chennai");
+  const [phone, setPhone] = useState("");
+  const [last, setLast] = useState("");
+  const [available, setAvailable] = useState("1");
+
+  const handleSubmit = () => {
+    if (!name || !phone || !last) {
+      return;
+    }
+    onAddDonor({
+      name,
+      group,
+      city,
+      phone,
+      last,
+      available: available === "1",
+    });
+    setName("");
+    setPhone("");
+    setLast("");
+    setShowForm(false);
+  };
+
+  return (
+    <Panel
+      eyebrow="Live registry"
+      title="Donor pool"
+      right={
+        <button
+          type="button"
+          onClick={() => setShowForm((s) => !s)}
+          className="rounded-[7px] border border-border bg-transparent px-3 py-2 text-[13px] font-medium text-muted-foreground transition-colors hover:border-mint hover:text-mint-text"
+        >
+          + Register donor
+        </button>
+      }
+    >
+      <div className="flex max-h-[340px] flex-col gap-2 overflow-y-auto pr-0.5">
+        {donors.map((d) => (
+          <div
+            key={`${d.name}-${d.phone}`}
+            className="flex items-center gap-2.5 rounded-[7px] border border-border-soft bg-surface-2 px-2.5 py-2"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-border font-mono text-[11px] font-semibold text-muted-foreground">
+              {initials(d.name)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] font-medium">{d.name}</div>
+              <div className="text-[11px] text-muted-foreground">
+                {d.city} · last donated {daysSince(d.last)}d ago
+              </div>
+            </div>
+            <span
+              className={`h-[7px] w-[7px] shrink-0 rounded-full ${
+                d.available ? "bg-mint" : "bg-text-faint"
+              }`}
+              title={d.available ? "Available" : "Unavailable"}
+            />
+            <span className="shrink-0 rounded-[5px] bg-red-dim px-[7px] py-[3px] font-mono text-[12px] font-semibold text-red-text">
+              {d.group}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {showForm && (
+        <div className="mt-3.5 border-t border-dashed border-border pt-3.5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <InputField
+              label="Full name"
+              value={name}
+              onChange={setName}
+              placeholder="e.g. Arjun Menon"
+            />
+            <SelectField label="Blood group" value={group} onChange={setGroup}>
+              {BLOOD_GROUPS.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <SelectField label="City" value={city} onChange={setCity}>
+              {Object.keys(CITIES).map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </SelectField>
+            <InputField
+              label="Phone"
+              value={phone}
+              onChange={setPhone}
+              placeholder="10-digit number"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <InputField
+              label="Last donation date"
+              type="date"
+              value={last}
+              onChange={setLast}
+            />
+            <SelectField
+              label="Currently available"
+              value={available}
+              onChange={setAvailable}
+            >
+              <option value="1">Yes</option>
+              <option value="0">No</option>
+            </SelectField>
+          </div>
+          <button
+            type="button"
+            onClick={handleSubmit}
+            className="w-full rounded-[7px] border-none bg-mint px-4 py-3 font-display text-[17px] font-semibold tracking-[0.4px] text-[#08130D] transition-opacity hover:opacity-88"
+          >
+            Add to registry
+          </button>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function MatchCard({
+  match,
+  index,
+  onNotify,
+  notified,
+}: {
+  match: Match;
+  index: number;
+  onNotify: (match: Match) => void;
+  notified: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-2.5 rounded-[10px] border border-border bg-card p-4">
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-[38px] w-[38px] items-center justify-center rounded-full border border-border bg-surface-2 font-mono text-[12px] font-semibold">
+          {initials(match.name)}
+        </div>
+        <div>
+          <div className="text-[14.5px] font-semibold">{match.name}</div>
+          <div className="text-[11.5px] text-muted-foreground">
+            {match.city} · {match.dist} km away
+          </div>
+        </div>
+        <div className="ml-auto font-mono text-[11px] text-text-faint">
+          #{index + 1}
+        </div>
+      </div>
+      <EcgSvg />
+      <div className="flex items-center gap-2">
+        <div className="h-1.5 flex-1 overflow-hidden rounded bg-surface-2">
+          <div
+            className="h-full rounded"
+            style={{ width: `${match.score}%`, background: scoreColor(match.score) }}
+          />
+        </div>
+        <div
+          className="w-[34px] text-right font-mono text-[13px] font-semibold"
+          style={{ color: scoreColor(match.score) }}
+        >
+          {match.score}
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        <span className="rounded-[20px] bg-surface-2 px-2 py-[3px] font-mono text-[10.5px] text-muted-foreground">
+          {match.group}
+          {match.exact ? " · exact match" : " · compatible"}
+        </span>
+        <span className="rounded-[20px] bg-surface-2 px-2 py-[3px] font-mono text-[10.5px] text-muted-foreground">
+          {match.available ? "available now" : "not currently available"}
+        </span>
+        <span className="rounded-[20px] bg-surface-2 px-2 py-[3px] font-mono text-[10.5px] text-muted-foreground">
+          donated {match.daysSince}d ago
+        </span>
+      </div>
+      <button
+        type="button"
+        disabled={notified}
+        onClick={() => onNotify(match)}
+        className={`mt-0.5 rounded-[7px] border px-2 py-2 text-[13px] font-medium transition-colors ${
+          notified
+            ? "cursor-default border-border bg-transparent text-text-faint"
+            : "border-mint bg-transparent text-mint-text hover:bg-mint-dim"
+        }`}
+      >
+        {notified ? "Notification sent ✓" : "Notify donor"}
+      </button>
+    </div>
+  );
+}
+
+function ResultsSection({
+  matches,
+  urgency,
+  onNotify,
+  notifiedIds,
+}: {
+  matches: Match[];
+  urgency: keyof typeof URGENCY_WINDOW;
+  onNotify: (match: Match) => void;
+  notifiedIds: Set<string>;
+}) {
+  return (
+    <section className="mt-6">
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="font-display text-[19px] font-semibold tracking-[0.3px]">
+          Match results
+        </div>
+        <div
+          className="rounded-[20px] border px-3 py-1.5 font-mono text-[12px]"
+          style={{
+            borderColor: URGENCY_COLOR[urgency],
+            color: URGENCY_COLOR[urgency],
+          }}
+        >
+          {URGENCY_WINDOW[urgency]}
+        </div>
+      </div>
+      {matches.length === 0 ? (
+        <div className="rounded-[10px] border border-border bg-card p-5 text-center text-[13.5px] text-muted-foreground">
+          No eligible compatible donors found nearby right now. Try widening the donor pool or
+          checking back later.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+          {matches.map((match, i) => (
+            <MatchCard
+              key={`${match.name}-${match.phone}-${i}`}
+              match={match}
+              index={i}
+              onNotify={onNotify}
+              notified={notifiedIds.has(match.phone)}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Explainer() {
+  return (
+    <details className="panel mt-6 overflow-hidden rounded-[10px] border border-border bg-card">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-3.5 font-display text-base font-semibold">
+        How the AI matching engine scores donors
+        <span className="text-text-faint transition-transform duration-200">▾</span>
+      </summary>
+      <div className="border-t border-border px-5 py-4 text-[13.5px] leading-relaxed text-muted-foreground">
+        Each registered donor is scored against a new request using a weighted rule-based model:
+        <br />
+        <br />
+        <b className="font-medium text-foreground">1. Compatibility base score</b> — an exact
+        blood-group match starts at 100; a medically compatible but non-identical group (per standard
+        ABO/Rh donation rules) starts at 80. Incompatible donors are excluded before scoring.
+        <br />
+        <br />
+        <b className="font-medium text-foreground">2. Distance penalty</b> — great-circle distance
+        between donor and hospital city is calculated (Haversine formula) and subtracted at roughly 1
+        point per 2.5 km, capped at 40 points, so nearer donors rank higher.
+        <br />
+        <br />
+        <b className="font-medium text-foreground">3. Availability adjustment</b> — donors marked
+        currently available get +10; unavailable donors get −15.
+        <br />
+        <br />
+        <b className="font-medium text-foreground">4. Eligibility filter</b> — donors who gave blood
+        fewer than 90 days ago are withheld from results entirely (medical safety rule), regardless
+        of score.
+        <br />
+        <br />
+        The final score is clamped to 0–100 and the top matches are ranked highest first. Urgency
+        level does not change the score itself — it sets the recommended notification window shown
+        above the results.
+      </div>
+      <style>{`
+        details[open] summary span:last-child {
+          transform: rotate(180deg);
+        }
+      `}</style>
+    </details>
+  );
+}
+
+function Toast({ message, visible }: { message: string; visible: boolean }) {
+  return (
+    <div
+      className={`fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-mint bg-surface-2 px-5 py-3 text-[13.5px] text-foreground shadow-lg transition-all duration-250 ${
+        visible ? "translate-y-0 opacity-100" : "translate-y-5 opacity-0"
+      }`}
+    >
+      {message}
+    </div>
+  );
+}
+
+function Index() {
+  const [donors, setDonors] = useState<Donor[]>(INITIAL_DONORS);
+  const [matches, setMatches] = useState<Match[]>([]);
+  const [lastUrgency, setLastUrgency] = useState<keyof typeof URGENCY_WINDOW>("critical");
+  const [requestCount, setRequestCount] = useState(0);
+  const [notifiedCount, setNotifiedCount] = useState(0);
+  const [notifiedIds, setNotifiedIds] = useState<Set<string>>(new Set());
+  const [avgScore, setAvgScore] = useState("—");
+  const [toast, setToast] = useState({ message: "", visible: false });
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+
+  const showToast = (message: string) => {
+    setToast({ message, visible: true });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => {
+      setToast((t) => ({ ...t, visible: false }));
+    }, 3200);
+  };
+
+  const handleAddDonor = (donor: Donor) => {
+    setDonors((prev) => [...prev, donor]);
+    showToast(`${donor.name} added to the donor registry.`);
+  };
+
+  const handleRunMatch = (
+    patientGroup: string,
+    hospitalCity: string,
+    urgency: keyof typeof URGENCY_WINDOW
+  ) => {
+    const hospitalCoord = CITIES[hospitalCity]!;
+    const compatibleGroups = COMPAT[patientGroup]!;
+
+    const scored = donors
+      .map((d) => {
+        if (!compatibleGroups.includes(d.group)) return null;
+        const dSince = daysSince(d.last);
+        if (dSince < 90) return null;
+
+        const base = d.group === patientGroup ? 100 : 80;
+        const dist = haversine(CITIES[d.city]!, hospitalCoord);
+        const distPenalty = Math.min(dist / 2.5, 40);
+        const availBonus = d.available ? 10 : -15;
+        let score = Math.round(base - distPenalty + availBonus);
+        score = Math.max(0, Math.min(100, score));
+
+        return { ...d, score, dist, daysSince: dSince, exact: d.group === patientGroup };
+      })
+      .filter((m): m is Match => m !== null)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6);
+
+
+    setMatches(scored);
+    setLastUrgency(urgency);
+    setRequestCount((c) => c + 1);
+    const avg = scored.length
+      ? Math.round(scored.reduce((s, x) => s + x.score, 0) / scored.length)
+      : 0;
+    setAvgScore(scored.length ? avg.toString() : "—");
+
+    // Reset notified IDs for new match run
+    setNotifiedIds(new Set());
+
+    setTimeout(() => {
+      resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
+
+  const handleNotify = (match: Match) => {
+    setNotifiedIds((prev) => new Set(prev).add(match.phone));
+    setNotifiedCount((c) => c + 1);
+    showToast(`Simulated alert sent to ${match.name} (${match.phone}).`);
+  };
+
+  return (
+    <div className="min-h-screen bg-background pb-[60px] text-foreground">
+      <Header
+        donorCount={donors.length}
+        requestCount={requestCount}
+        notifiedCount={notifiedCount}
+        avgScore={avgScore}
+      />
+
+      <main className="mx-auto max-w-[1180px] px-4 py-7 md:px-8">
+        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[1.1fr_1fr]">
+          <RequestPanel onRunMatch={handleRunMatch} />
+          <DonorRegistryPanel donors={donors} onAddDonor={handleAddDonor} />
+        </div>
+
+        <div ref={resultsRef}>
+          {matches.length > 0 && (
+            <ResultsSection
+              matches={matches}
+              urgency={lastUrgency}
+              onNotify={handleNotify}
+              notifiedIds={notifiedIds}
+            />
+          )}
+        </div>
+
+        <Explainer />
+      </main>
+
+      <Toast message={toast.message} visible={toast.visible} />
+    </div>
+  );
+
 }
