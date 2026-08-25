@@ -70,6 +70,13 @@ interface Match extends Donor {
   exact: boolean;
 }
 
+interface BloodRequest {
+  group: string;
+  units: string;
+  city: string;
+  urgency: keyof typeof URGENCY_WINDOW;
+}
+
 function daysAgo(n: number): string {
   const d = new Date();
   d.setDate(d.getDate() - n);
@@ -100,6 +107,18 @@ function scoreColor(s: number): string {
   if (s >= 75) return "var(--mint)";
   if (s >= 50) return "var(--amber)";
   return "var(--red)";
+}
+
+function normalizeIndianPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 12 && digits.startsWith("91")) return digits;
+  return digits;
+}
+
+function createDonorMessage(match: Match, request: BloodRequest): string {
+  const urgencyLabel = request.urgency.toUpperCase();
+  return `URGENT BLOOD REQUEST: ${request.units} unit(s) of ${request.group} blood needed in ${request.city}. You matched as ${match.group} donor (${match.dist} km away). Priority: ${urgencyLabel}. Please reply if you can donate immediately.`;
 }
 
 function daysSince(dateStr: string): number {
@@ -333,7 +352,7 @@ function InputField({
 function RequestPanel({
   onRunMatch,
 }: {
-  onRunMatch: (group: string, city: string, urgency: keyof typeof URGENCY_WINDOW) => void;
+  onRunMatch: (request: BloodRequest) => void;
 }) {
   const [group, setGroup] = useState("O-");
   const [units, setUnits] = useState("2");
@@ -398,7 +417,7 @@ function RequestPanel({
       </div>
       <button
         type="button"
-        onClick={() => onRunMatch(group, city, urgency)}
+        onClick={() => onRunMatch({ group, units, city, urgency })}
         className="w-full rounded-[7px] border-none bg-red px-4 py-3 font-display text-[17px] font-semibold tracking-[0.4px] text-white transition-opacity hover:opacity-88"
       >
         Run AI match
@@ -548,11 +567,13 @@ function MatchCard({
   index,
   onNotify,
   notified,
+  messageUrl,
 }: {
   match: Match;
   index: number;
   onNotify: (match: Match) => void;
   notified: boolean;
+  messageUrl: string;
 }) {
   return (
     <div className="flex flex-col gap-2.5 rounded-[10px] border border-border bg-card p-4">
@@ -600,14 +621,17 @@ function MatchCard({
       <button
         type="button"
         disabled={notified}
-        onClick={() => onNotify(match)}
+        onClick={() => {
+          onNotify(match);
+          window.open(messageUrl, "_blank", "noopener,noreferrer");
+        }}
         className={`mt-0.5 rounded-[7px] border px-2 py-2 text-[13px] font-medium transition-colors ${
           notified
             ? "cursor-default border-border bg-transparent text-text-faint"
             : "border-mint bg-transparent text-mint-text hover:bg-mint-dim"
         }`}
       >
-        {notified ? "Notification sent ✓" : "Notify donor"}
+        {notified ? "Message opened ✓" : "Message donor"}
       </button>
     </div>
   );
@@ -618,11 +642,13 @@ function ResultsSection({
   urgency,
   onNotify,
   notifiedIds,
+  request,
 }: {
   matches: Match[];
   urgency: keyof typeof URGENCY_WINDOW;
   onNotify: (match: Match) => void;
   notifiedIds: Set<string>;
+  request: BloodRequest;
 }) {
   return (
     <section className="mt-6">
@@ -654,6 +680,9 @@ function ResultsSection({
               index={i}
               onNotify={onNotify}
               notified={notifiedIds.has(match.phone)}
+              messageUrl={`https://wa.me/${normalizeIndianPhone(match.phone)}?text=${encodeURIComponent(
+                createDonorMessage(match, request)
+              )}`}
             />
           ))}
         </div>
@@ -721,6 +750,12 @@ function Index() {
   const [donors, setDonors] = useState<Donor[]>(INITIAL_DONORS);
   const [matches, setMatches] = useState<Match[]>([]);
   const [lastUrgency, setLastUrgency] = useState<keyof typeof URGENCY_WINDOW>("critical");
+  const [lastRequest, setLastRequest] = useState<BloodRequest>({
+    group: "O-",
+    units: "2",
+    city: "Chennai",
+    urgency: "critical",
+  });
   const [requestCount, setRequestCount] = useState(0);
   const [notifiedCount, setNotifiedCount] = useState(0);
   const [notifiedIds, setNotifiedIds] = useState<Set<string>>(new Set());
@@ -742,13 +777,14 @@ function Index() {
     showToast(`${donor.name} added to the donor registry.`);
   };
 
-  const handleRunMatch = (
-    patientGroup: string,
-    hospitalCity: string,
-    urgency: keyof typeof URGENCY_WINDOW
-  ) => {
-    const hospitalCoord = CITIES[hospitalCity]!;
-    const compatibleGroups = COMPAT[patientGroup]!;
+  const handleRunMatch = (request: BloodRequest) => {
+    const hospitalCoord = CITIES[request.city];
+    const compatibleGroups = COMPAT[request.group];
+
+    if (!hospitalCoord || !compatibleGroups) {
+      showToast("Please select a valid blood group and hospital location.");
+      return;
+    }
 
     const scored = donors
       .map((d) => {
@@ -756,14 +792,17 @@ function Index() {
         const dSince = daysSince(d.last);
         if (dSince < 90) return null;
 
-        const base = d.group === patientGroup ? 100 : 80;
-        const dist = haversine(CITIES[d.city]!, hospitalCoord);
+        const donorCoord = CITIES[d.city];
+        if (!donorCoord) return null;
+
+        const base = d.group === request.group ? 100 : 80;
+        const dist = haversine(donorCoord, hospitalCoord);
         const distPenalty = Math.min(dist / 2.5, 40);
         const availBonus = d.available ? 10 : -15;
         let score = Math.round(base - distPenalty + availBonus);
         score = Math.max(0, Math.min(100, score));
 
-        return { ...d, score, dist, daysSince: dSince, exact: d.group === patientGroup };
+        return { ...d, score, dist, daysSince: dSince, exact: d.group === request.group };
       })
       .filter((m): m is Match => m !== null)
       .sort((a, b) => b.score - a.score)
@@ -771,7 +810,8 @@ function Index() {
 
 
     setMatches(scored);
-    setLastUrgency(urgency);
+    setLastUrgency(request.urgency);
+    setLastRequest(request);
     setRequestCount((c) => c + 1);
     const avg = scored.length
       ? Math.round(scored.reduce((s, x) => s + x.score, 0) / scored.length)
@@ -789,7 +829,7 @@ function Index() {
   const handleNotify = (match: Match) => {
     setNotifiedIds((prev) => new Set(prev).add(match.phone));
     setNotifiedCount((c) => c + 1);
-    showToast(`Simulated alert sent to ${match.name} (${match.phone}).`);
+    showToast(`Opening WhatsApp message for ${match.name} (${match.phone}).`);
   };
 
   return (
@@ -814,6 +854,7 @@ function Index() {
               urgency={lastUrgency}
               onNotify={handleNotify}
               notifiedIds={notifiedIds}
+              request={lastRequest}
             />
           )}
         </div>
