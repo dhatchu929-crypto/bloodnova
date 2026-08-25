@@ -793,38 +793,36 @@ function Index() {
   };
 
   return (
-    <>
-      <HeadContent />
-      <div className="min-h-screen bg-background pb-[60px] text-foreground">
-        <Header
-          donorCount={donors.length}
-          requestCount={requestCount}
-          notifiedCount={notifiedCount}
-          avgScore={avgScore}
-        />
+    <div className="min-h-screen bg-background pb-[60px] text-foreground">
+      <Header
+        donorCount={donors.length}
+        requestCount={requestCount}
+        notifiedCount={notifiedCount}
+        avgScore={avgScore}
+      />
 
-        <main className="mx-auto max-w-[1180px] px-4 py-7 md:px-8">
-          <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[1.1fr_1fr]">
-            <RequestPanel onRunMatch={handleRunMatch} />
-            <DonorRegistryPanel donors={donors} onAddDonor={handleAddDonor} />
-          </div>
+      <main className="mx-auto max-w-[1180px] px-4 py-7 md:px-8">
+        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[1.1fr_1fr]">
+          <RequestPanel onRunMatch={handleRunMatch} />
+          <DonorRegistryPanel donors={donors} onAddDonor={handleAddDonor} />
+        </div>
 
-          <div ref={resultsRef}>
-            {matches.length > 0 && (
-              <ResultsSection
-                matches={matches}
-                urgency={lastUrgency}
-                onNotify={handleNotify}
-                notifiedIds={notifiedIds}
-              />
-            )}
-          </div>
+        <div ref={resultsRef}>
+          {matches.length > 0 && (
+            <ResultsSection
+              matches={matches}
+              urgency={lastUrgency}
+              onNotify={handleNotify}
+              notifiedIds={notifiedIds}
+            />
+          )}
+        </div>
 
-          <Explainer />
-        </main>
+        <Explainer />
+      </main>
 
-        <Toast message={toast.message} visible={toast.visible} />
-      </div>
-    </>
+      <Toast message={toast.message} visible={toast.visible} />
+    </div>
   );
+
 }
