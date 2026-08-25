@@ -1,5 +1,5 @@
-import { createFileRoute, HeadContent } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -14,6 +14,7 @@ export const Route = createFileRoute("/")({
   }),
   component: Index,
 });
+
 
 const CITIES: Record<string, [number, number]> = {
   Chennai: [13.0827, 80.2707],
