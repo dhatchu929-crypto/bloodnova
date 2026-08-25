@@ -746,8 +746,8 @@ function Index() {
     hospitalCity: string,
     urgency: keyof typeof URGENCY_WINDOW
   ) => {
-    const hospitalCoord = CITIES[hospitalCity];
-    const compatibleGroups = COMPAT[patientGroup];
+    const hospitalCoord = CITIES[hospitalCity]!;
+    const compatibleGroups = COMPAT[patientGroup]!;
 
     const scored = donors
       .map((d) => {
@@ -756,7 +756,7 @@ function Index() {
         if (dSince < 90) return null;
 
         const base = d.group === patientGroup ? 100 : 80;
-        const dist = haversine(CITIES[d.city], hospitalCoord);
+        const dist = haversine(CITIES[d.city]!, hospitalCoord);
         const distPenalty = Math.min(dist / 2.5, 40);
         const availBonus = d.available ? 10 : -15;
         let score = Math.round(base - distPenalty + availBonus);
@@ -767,6 +767,7 @@ function Index() {
       .filter((m): m is Match => m !== null)
       .sort((a, b) => b.score - a.score)
       .slice(0, 6);
+
 
     setMatches(scored);
     setLastUrgency(urgency);
