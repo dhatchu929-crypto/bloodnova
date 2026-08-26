@@ -581,12 +581,14 @@ function MatchCard({
   onNotify,
   notified,
   whatsappUrl,
+  smsUrl,
 }: {
   match: Match;
   index: number;
   onNotify: (match: Match) => void;
   notified: boolean;
   whatsappUrl: string;
+  smsUrl: string;
 }) {
   return (
     <div className="flex flex-col gap-2.5 rounded-[10px] border border-border bg-card p-4">
