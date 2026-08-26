@@ -77,8 +77,6 @@ interface BloodRequest {
   urgency: keyof typeof URGENCY_WINDOW;
 }
 
-type ContactChannel = "SMS" | "WhatsApp" | "Call";
-
 function daysAgo(n: number): string {
   const d = new Date();
   d.setDate(d.getDate() - n);
@@ -119,11 +117,6 @@ function normalizeIndianPhone(phone: string): string {
   return digits;
 }
 
-function phoneForLink(phone: string): string {
-  const normalized = normalizeIndianPhone(phone);
-  return normalized ? `+${normalized}` : "";
-}
-
 function createDonorMessage(match: Match, request: BloodRequest): string {
   const urgencyLabel = request.urgency.toUpperCase();
   return `URGENT BLOOD REQUEST: ${request.units} unit(s) of ${request.group} blood needed in ${request.city}. You matched as ${match.group} donor (${match.dist} km away). Priority: ${urgencyLabel}. Please reply if you can donate immediately.`;
@@ -133,14 +126,6 @@ function createWhatsAppUrl(match: Match, request: BloodRequest): string {
   return `https://wa.me/${normalizeIndianPhone(match.phone)}?text=${encodeURIComponent(
     createDonorMessage(match, request)
   )}`;
-}
-
-function createSmsUrl(match: Match, request: BloodRequest): string {
-  return `sms:${phoneForLink(match.phone)}?&body=${encodeURIComponent(createDonorMessage(match, request))}`;
-}
-
-function createCallUrl(match: Match): string {
-  return `tel:${phoneForLink(match.phone)}`;
 }
 
 function daysSince(dateStr: string): number {
@@ -589,20 +574,14 @@ function MatchCard({
   index,
   onNotify,
   notified,
-  smsUrl,
   whatsappUrl,
-  callUrl,
 }: {
   match: Match;
   index: number;
-  onNotify: (match: Match, channel: ContactChannel) => void;
+  onNotify: (match: Match) => void;
   notified: boolean;
-  smsUrl: string;
   whatsappUrl: string;
-  callUrl: string;
 }) {
-  const contactClass = "flex-1 rounded-[7px] border border-mint bg-transparent px-2 py-2 text-center text-[13px] font-medium text-mint-text transition-colors hover:bg-mint-dim";
-
   return (
     <div className="flex flex-col gap-2.5 rounded-[10px] border border-border bg-card p-4">
       <div className="flex items-center gap-2.5">
@@ -648,35 +627,19 @@ function MatchCard({
       </div>
       {notified && (
         <div className="rounded-[7px] border border-border bg-surface-2 px-2 py-1.5 text-center font-mono text-[10.5px] uppercase tracking-[0.8px] text-mint-text">
-          Contact opened ✓
+          WhatsApp opened · awaiting send
         </div>
       )}
-      <div className="mt-0.5 grid grid-cols-3 gap-2">
-        <a
-          href={smsUrl}
-          onClick={() => onNotify(match, "SMS")}
-          className={contactClass}
-          aria-label={`Send SMS to ${match.name}`}
-        >
-          SMS
-        </a>
+      <div className="mt-0.5">
         <a
           href={whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => onNotify(match, "WhatsApp")}
-          className={contactClass}
+          onClick={() => onNotify(match)}
+          className="block w-full rounded-[7px] border border-mint bg-mint px-3 py-2.5 text-center text-[13px] font-semibold text-[#08130D] transition-opacity hover:opacity-88"
           aria-label={`Message ${match.name} on WhatsApp`}
         >
-          WhatsApp
-        </a>
-        <a
-          href={callUrl}
-          onClick={() => onNotify(match, "Call")}
-          className={contactClass}
-          aria-label={`Call ${match.name}`}
-        >
-          Call
+          Open WhatsApp message
         </a>
       </div>
     </div>
@@ -692,7 +655,7 @@ function ResultsSection({
 }: {
   matches: Match[];
   urgency: keyof typeof URGENCY_WINDOW;
-  onNotify: (match: Match, channel: ContactChannel) => void;
+  onNotify: (match: Match) => void;
   notifiedIds: Set<string>;
   request: BloodRequest;
 }) {
@@ -726,9 +689,7 @@ function ResultsSection({
               index={i}
               onNotify={onNotify}
               notified={notifiedIds.has(match.phone)}
-              smsUrl={createSmsUrl(match, request)}
               whatsappUrl={createWhatsAppUrl(match, request)}
-              callUrl={createCallUrl(match)}
             />
           ))}
         </div>
@@ -872,12 +833,12 @@ function Index() {
     }, 50);
   };
 
-  const handleNotify = (match: Match, channel: ContactChannel) => {
+  const handleNotify = (match: Match) => {
     if (!notifiedIds.has(match.phone)) {
       setNotifiedIds((prev) => new Set(prev).add(match.phone));
       setNotifiedCount((c) => c + 1);
     }
-    showToast(`Opening ${channel} for ${match.name}. Tap send in your messaging app.`);
+    showToast(`WhatsApp opened for ${match.name}. Tap Send in WhatsApp to deliver the message.`);
   };
 
   return (
