@@ -128,6 +128,12 @@ function createWhatsAppUrl(match: Match, request: BloodRequest): string {
   )}`;
 }
 
+function createSmsUrl(match: Match, request: BloodRequest): string {
+  return `sms:+${normalizeIndianPhone(match.phone)}?&body=${encodeURIComponent(
+    createDonorMessage(match, request)
+  )}`;
+}
+
 function daysSince(dateStr: string): number {
   return Math.round((Date.now() - new Date(dateStr).getTime()) / 86400000);
 }
