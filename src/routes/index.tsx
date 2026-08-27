@@ -831,6 +831,7 @@ function Index() {
   const [notifiedCount, setNotifiedCount] = useState(0);
   const [notifiedIds, setNotifiedIds] = useState<Set<string>>(new Set());
   const [avgScore, setAvgScore] = useState("—");
+  const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const [toast, setToast] = useState({ message: "", visible: false });
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
