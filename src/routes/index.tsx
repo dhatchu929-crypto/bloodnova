@@ -898,17 +898,38 @@ function Index() {
     // Reset notified IDs for new match run
     setNotifiedIds(new Set());
 
+    void insertBloodRequest({
+      group: request.group,
+      units: request.units,
+      city: request.city,
+      urgency: request.urgency,
+      matchesFound: scored.length,
+      avgScore: scored.length ? avg : null,
+    }).then((id) => setActiveRequestId(id));
+
     setTimeout(() => {
       resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 50);
   };
 
-  const handleNotify = (match: Match) => {
+  const handleNotify = (match: Match, channel: "whatsapp" | "sms") => {
     if (!notifiedIds.has(match.phone)) {
       setNotifiedIds((prev) => new Set(prev).add(match.phone));
       setNotifiedCount((c) => c + 1);
     }
-    showToast(`WhatsApp opened for ${match.name}. Tap Send in WhatsApp to deliver the message.`);
+    void insertContactLog({
+      requestId: activeRequestId,
+      donorId: match.id ?? null,
+      donorName: match.name,
+      donorPhone: match.phone,
+      channel,
+      matchScore: match.score,
+    }).then(() => historyQuery.refetch());
+    showToast(
+      channel === "whatsapp"
+        ? `WhatsApp opened for ${match.name}. Tap Send to deliver the message.`
+        : `SMS drafted for ${match.name}. Tap Send in your messaging app.`,
+    );
   };
 
   return (
