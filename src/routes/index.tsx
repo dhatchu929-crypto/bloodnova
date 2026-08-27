@@ -843,9 +843,15 @@ function Index() {
     }, 3200);
   };
 
-  const handleAddDonor = (donor: Donor) => {
-    setDonors((prev) => [...prev, donor]);
-    showToast(`${donor.name} added to the donor registry.`);
+  const handleAddDonor = async (donor: Donor) => {
+    try {
+      await insertDonor(donor);
+      await donorsQuery.refetch();
+      showToast(`${donor.name} saved to the donor registry.`);
+    } catch (error) {
+      console.error(error);
+      showToast("Could not save the donor. Please try again.");
+    }
   };
 
   const handleRunMatch = (request: BloodRequest) => {
