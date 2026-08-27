@@ -14,7 +14,120 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      blood_requests: {
+        Row: {
+          avg_score: number | null
+          blood_group: string
+          city: string
+          created_at: string
+          id: string
+          matches_found: number
+          units: number
+          urgency: string
+        }
+        Insert: {
+          avg_score?: number | null
+          blood_group: string
+          city: string
+          created_at?: string
+          id?: string
+          matches_found?: number
+          units?: number
+          urgency?: string
+        }
+        Update: {
+          avg_score?: number | null
+          blood_group?: string
+          city?: string
+          created_at?: string
+          id?: string
+          matches_found?: number
+          units?: number
+          urgency?: string
+        }
+        Relationships: []
+      }
+      contact_log: {
+        Row: {
+          channel: string
+          created_at: string
+          donor_id: string | null
+          donor_name: string
+          donor_phone: string
+          id: string
+          match_score: number | null
+          request_id: string | null
+        }
+        Insert: {
+          channel: string
+          created_at?: string
+          donor_id?: string | null
+          donor_name: string
+          donor_phone: string
+          id?: string
+          match_score?: number | null
+          request_id?: string | null
+        }
+        Update: {
+          channel?: string
+          created_at?: string
+          donor_id?: string | null
+          donor_name?: string
+          donor_phone?: string
+          id?: string
+          match_score?: number | null
+          request_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_log_donor_id_fkey"
+            columns: ["donor_id"]
+            isOneToOne: false
+            referencedRelation: "donors"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contact_log_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "blood_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      donors: {
+        Row: {
+          available: boolean
+          blood_group: string
+          city: string
+          created_at: string
+          id: string
+          last_donation: string
+          name: string
+          phone: string
+        }
+        Insert: {
+          available?: boolean
+          blood_group: string
+          city: string
+          created_at?: string
+          id?: string
+          last_donation: string
+          name: string
+          phone: string
+        }
+        Update: {
+          available?: boolean
+          blood_group?: string
+          city?: string
+          created_at?: string
+          id?: string
+          last_donation?: string
+          name?: string
+          phone?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
