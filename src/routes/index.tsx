@@ -646,19 +646,27 @@ function MatchCard({
       </div>
       {notified && (
         <div className="rounded-[7px] border border-border bg-surface-2 px-2 py-1.5 text-center font-mono text-[10.5px] uppercase tracking-[0.8px] text-mint-text">
-          WhatsApp opened · awaiting send
+          Message app opened · awaiting send
         </div>
       )}
-      <div className="mt-0.5">
+      <div className="mt-0.5 grid grid-cols-2 gap-2">
         <a
           href={whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => onNotify(match)}
+          onClick={() => onNotify(match, "whatsapp")}
           className="block w-full rounded-[7px] border border-mint bg-mint px-3 py-2.5 text-center text-[13px] font-semibold text-[#08130D] transition-opacity hover:opacity-88"
           aria-label={`Message ${match.name} on WhatsApp`}
         >
-          Open WhatsApp message
+          WhatsApp
+        </a>
+        <a
+          href={smsUrl}
+          onClick={() => onNotify(match, "sms")}
+          className="block w-full rounded-[7px] border border-border bg-surface-2 px-3 py-2.5 text-center text-[13px] font-semibold text-foreground transition-colors hover:border-mint hover:text-mint-text"
+          aria-label={`Send SMS to ${match.name}`}
+        >
+          SMS
         </a>
       </div>
     </div>
