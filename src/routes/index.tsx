@@ -682,7 +682,7 @@ function ResultsSection({
 }: {
   matches: Match[];
   urgency: keyof typeof URGENCY_WINDOW;
-  onNotify: (match: Match) => void;
+  onNotify: (match: Match, channel: "whatsapp" | "sms") => void;
   notifiedIds: Set<string>;
   request: BloodRequest;
 }) {
