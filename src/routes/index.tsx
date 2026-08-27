@@ -596,7 +596,7 @@ function MatchCard({
 }: {
   match: Match;
   index: number;
-  onNotify: (match: Match) => void;
+  onNotify: (match: Match, channel: "whatsapp" | "sms") => void;
   notified: boolean;
   whatsappUrl: string;
   smsUrl: string;
