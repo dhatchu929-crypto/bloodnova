@@ -781,8 +781,44 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
   );
 }
 
+function ContactHistoryPanel({ entries }: { entries: ContactHistoryEntry[] }) {
+  return (
+    <section className="mt-6">
+      <Panel eyebrow="Saved in database" title="Contact history">
+        {entries.length === 0 ? (
+          <div className="text-[13.5px] text-muted-foreground">
+            No donors contacted yet. Every WhatsApp or SMS you open is recorded here.
+          </div>
+        ) : (
+          <div className="flex max-h-[300px] flex-col gap-2 overflow-y-auto pr-0.5">
+            {entries.map((e) => (
+              <div
+                key={e.id}
+                className="flex items-center gap-2.5 rounded-[7px] border border-border-soft bg-surface-2 px-2.5 py-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13.5px] font-medium">{e.donor_name}</div>
+                  <div className="font-mono text-[11px] text-muted-foreground">
+                    {e.donor_phone} · {e.channel.toUpperCase()}
+                    {e.match_score != null ? ` · score ${e.match_score}` : ""}
+                  </div>
+                </div>
+                <div className="font-mono text-[11px] text-text-faint">
+                  {new Date(e.created_at).toLocaleString("en-IN", { hour12: false })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+    </section>
+  );
+}
+
 function Index() {
-  const [donors, setDonors] = useState<Donor[]>(INITIAL_DONORS);
+  const donorsQuery = useQuery({ queryKey: ["donors"], queryFn: fetchDonors });
+  const historyQuery = useQuery({ queryKey: ["contact-history"], queryFn: fetchContactHistory });
+  const donors: Donor[] = donorsQuery.data ?? [];
   const [matches, setMatches] = useState<Match[]>([]);
   const [lastUrgency, setLastUrgency] = useState<keyof typeof URGENCY_WINDOW>("critical");
   const [lastRequest, setLastRequest] = useState<BloodRequest>({
