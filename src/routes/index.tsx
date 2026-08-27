@@ -65,6 +65,7 @@ const URGENCY_COLOR = {
 };
 
 interface Donor {
+  id?: string;
   name: string;
   group: string;
   city: string;
