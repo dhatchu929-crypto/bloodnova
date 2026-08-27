@@ -717,6 +717,7 @@ function ResultsSection({
               onNotify={onNotify}
               notified={notifiedIds.has(match.phone)}
               whatsappUrl={createWhatsAppUrl(match, request)}
+              smsUrl={createSmsUrl(match, request)}
             />
           ))}
         </div>
