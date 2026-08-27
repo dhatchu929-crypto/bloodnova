@@ -1,5 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+
+import {
+  fetchContactHistory,
+  fetchDonors,
+  insertBloodRequest,
+  insertContactLog,
+  insertDonor,
+  type ContactHistoryEntry,
+} from "@/lib/blood-network";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -55,6 +65,7 @@ const URGENCY_COLOR = {
 };
 
 interface Donor {
+  id?: string;
   name: string;
   group: string;
   city: string;
@@ -585,7 +596,7 @@ function MatchCard({
 }: {
   match: Match;
   index: number;
-  onNotify: (match: Match) => void;
+  onNotify: (match: Match, channel: "whatsapp" | "sms") => void;
   notified: boolean;
   whatsappUrl: string;
   smsUrl: string;
@@ -635,19 +646,27 @@ function MatchCard({
       </div>
       {notified && (
         <div className="rounded-[7px] border border-border bg-surface-2 px-2 py-1.5 text-center font-mono text-[10.5px] uppercase tracking-[0.8px] text-mint-text">
-          WhatsApp opened · awaiting send
+          Message app opened · awaiting send
         </div>
       )}
-      <div className="mt-0.5">
+      <div className="mt-0.5 grid grid-cols-2 gap-2">
         <a
           href={whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => onNotify(match)}
+          onClick={() => onNotify(match, "whatsapp")}
           className="block w-full rounded-[7px] border border-mint bg-mint px-3 py-2.5 text-center text-[13px] font-semibold text-[#08130D] transition-opacity hover:opacity-88"
           aria-label={`Message ${match.name} on WhatsApp`}
         >
-          Open WhatsApp message
+          WhatsApp
+        </a>
+        <a
+          href={smsUrl}
+          onClick={() => onNotify(match, "sms")}
+          className="block w-full rounded-[7px] border border-border bg-surface-2 px-3 py-2.5 text-center text-[13px] font-semibold text-foreground transition-colors hover:border-mint hover:text-mint-text"
+          aria-label={`Send SMS to ${match.name}`}
+        >
+          SMS
         </a>
       </div>
     </div>
@@ -663,7 +682,7 @@ function ResultsSection({
 }: {
   matches: Match[];
   urgency: keyof typeof URGENCY_WINDOW;
-  onNotify: (match: Match) => void;
+  onNotify: (match: Match, channel: "whatsapp" | "sms") => void;
   notifiedIds: Set<string>;
   request: BloodRequest;
 }) {
@@ -698,6 +717,7 @@ function ResultsSection({
               onNotify={onNotify}
               notified={notifiedIds.has(match.phone)}
               whatsappUrl={createWhatsAppUrl(match, request)}
+              smsUrl={createSmsUrl(match, request)}
             />
           ))}
         </div>
@@ -761,8 +781,44 @@ function Toast({ message, visible }: { message: string; visible: boolean }) {
   );
 }
 
+function ContactHistoryPanel({ entries }: { entries: ContactHistoryEntry[] }) {
+  return (
+    <section className="mt-6">
+      <Panel eyebrow="Saved in database" title="Contact history">
+        {entries.length === 0 ? (
+          <div className="text-[13.5px] text-muted-foreground">
+            No donors contacted yet. Every WhatsApp or SMS you open is recorded here.
+          </div>
+        ) : (
+          <div className="flex max-h-[300px] flex-col gap-2 overflow-y-auto pr-0.5">
+            {entries.map((e) => (
+              <div
+                key={e.id}
+                className="flex items-center gap-2.5 rounded-[7px] border border-border-soft bg-surface-2 px-2.5 py-2"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-[13.5px] font-medium">{e.donor_name}</div>
+                  <div className="font-mono text-[11px] text-muted-foreground">
+                    {e.donor_phone} · {e.channel.toUpperCase()}
+                    {e.match_score != null ? ` · score ${e.match_score}` : ""}
+                  </div>
+                </div>
+                <div className="font-mono text-[11px] text-text-faint">
+                  {new Date(e.created_at).toLocaleString("en-IN", { hour12: false })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+    </section>
+  );
+}
+
 function Index() {
-  const [donors, setDonors] = useState<Donor[]>(INITIAL_DONORS);
+  const donorsQuery = useQuery({ queryKey: ["donors"], queryFn: fetchDonors });
+  const historyQuery = useQuery({ queryKey: ["contact-history"], queryFn: fetchContactHistory });
+  const donors: Donor[] = donorsQuery.data ?? [];
   const [matches, setMatches] = useState<Match[]>([]);
   const [lastUrgency, setLastUrgency] = useState<keyof typeof URGENCY_WINDOW>("critical");
   const [lastRequest, setLastRequest] = useState<BloodRequest>({
@@ -775,6 +831,7 @@ function Index() {
   const [notifiedCount, setNotifiedCount] = useState(0);
   const [notifiedIds, setNotifiedIds] = useState<Set<string>>(new Set());
   const [avgScore, setAvgScore] = useState("—");
+  const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
   const [toast, setToast] = useState({ message: "", visible: false });
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -787,9 +844,15 @@ function Index() {
     }, 3200);
   };
 
-  const handleAddDonor = (donor: Donor) => {
-    setDonors((prev) => [...prev, donor]);
-    showToast(`${donor.name} added to the donor registry.`);
+  const handleAddDonor = async (donor: Donor) => {
+    try {
+      await insertDonor(donor);
+      await donorsQuery.refetch();
+      showToast(`${donor.name} saved to the donor registry.`);
+    } catch (error) {
+      console.error(error);
+      showToast("Could not save the donor. Please try again.");
+    }
   };
 
   const handleRunMatch = (request: BloodRequest) => {
@@ -836,17 +899,38 @@ function Index() {
     // Reset notified IDs for new match run
     setNotifiedIds(new Set());
 
+    void insertBloodRequest({
+      group: request.group,
+      units: request.units,
+      city: request.city,
+      urgency: request.urgency,
+      matchesFound: scored.length,
+      avgScore: scored.length ? avg : null,
+    }).then((id) => setActiveRequestId(id));
+
     setTimeout(() => {
       resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 50);
   };
 
-  const handleNotify = (match: Match) => {
+  const handleNotify = (match: Match, channel: "whatsapp" | "sms") => {
     if (!notifiedIds.has(match.phone)) {
       setNotifiedIds((prev) => new Set(prev).add(match.phone));
       setNotifiedCount((c) => c + 1);
     }
-    showToast(`WhatsApp opened for ${match.name}. Tap Send in WhatsApp to deliver the message.`);
+    void insertContactLog({
+      requestId: activeRequestId,
+      donorId: match.id ?? null,
+      donorName: match.name,
+      donorPhone: match.phone,
+      channel,
+      matchScore: match.score,
+    }).then(() => historyQuery.refetch());
+    showToast(
+      channel === "whatsapp"
+        ? `WhatsApp opened for ${match.name}. Tap Send to deliver the message.`
+        : `SMS drafted for ${match.name}. Tap Send in your messaging app.`,
+    );
   };
 
   return (
