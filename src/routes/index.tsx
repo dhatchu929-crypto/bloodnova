@@ -1,5 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+
+import {
+  fetchContactHistory,
+  fetchDonors,
+  insertBloodRequest,
+  insertContactLog,
+  insertDonor,
+  type ContactHistoryEntry,
+} from "@/lib/blood-network";
 
 export const Route = createFileRoute("/")({
   head: () => ({
