@@ -6,7 +6,7 @@ export interface DonorRecord {
   group: string;
   city: string;
   phone: string;
-  last: string;
+  last: string | null;
   available: boolean;
 }
 
@@ -34,7 +34,7 @@ export async function insertDonor(donor: {
   group: string;
   city: string;
   phone: string;
-  last: string;
+  last: string | null;
   available: boolean;
 }): Promise<DonorRecord> {
   const { data, error } = await supabase
@@ -61,6 +61,14 @@ export async function insertDonor(donor: {
     last: data.last_donation,
     available: data.available,
   };
+}
+
+export async function markDonorDonatedToday(donorId: string, date: string): Promise<void> {
+  const { error } = await supabase
+    .from("donors")
+    .update({ last_donation: date })
+    .eq("id", donorId);
+  if (error) throw error;
 }
 
 export async function insertBloodRequest(request: {
