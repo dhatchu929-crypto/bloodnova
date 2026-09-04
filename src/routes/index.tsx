@@ -8,6 +8,7 @@ import {
   insertBloodRequest,
   insertContactLog,
   insertDonor,
+  markDonorDonatedToday,
   type ContactHistoryEntry,
 } from "@/lib/blood-network";
 
@@ -341,6 +342,7 @@ function InputField({
   type = "text",
   placeholder,
   min,
+  disabled,
 }: {
   label: string;
   value: string;
@@ -348,6 +350,7 @@ function InputField({
   type?: string;
   placeholder?: string;
   min?: string;
+  disabled?: boolean;
 }) {
   return (
     <div className="mb-4">
@@ -359,8 +362,9 @@ function InputField({
         value={value}
         min={min}
         placeholder={placeholder}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-[7px] border border-border bg-surface-2 px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-mint focus:outline-none"
+        className="w-full rounded-[7px] border border-border bg-surface-2 px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-mint focus:outline-none disabled:cursor-not-allowed disabled:opacity-45"
       />
     </div>
   );
