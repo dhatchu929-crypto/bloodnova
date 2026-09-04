@@ -1,0 +1,1 @@
+GRANT UPDATE ON public.donors TO anon, authenticated;
