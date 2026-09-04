@@ -51,7 +51,38 @@ const COMPAT: Record<string, string[]> = {
   "AB+": ["AB+", "AB-", "A+", "A-", "B+", "B-", "O+", "O-"],
 };
 
-const BLOOD_GROUPS = ["O+", "O-", "A+", "A-", "B+", "B-", "AB+", "AB-"];
+const BLOOD_GROUPS = [
+  "O+",
+  "O-",
+  "A+",
+  "A1+",
+  "A2+",
+  "A-",
+  "A1-",
+  "A2-",
+  "B+",
+  "B-",
+  "AB+",
+  "A1B+",
+  "A2B+",
+  "AB-",
+  "A1B-",
+  "A2B-",
+];
+
+const SUBTYPE_PARENT: Record<string, string> = {
+  "A1+": "A+",
+  "A2+": "A+",
+  "A1-": "A-",
+  "A2-": "A-",
+  "A1B+": "AB+",
+  "A2B+": "AB+",
+  "A1B-": "AB-",
+  "A2B-": "AB-",
+};
+
+const parentGroup = (g: string) => SUBTYPE_PARENT[g] ?? g;
+
 
 const URGENCY_WINDOW = {
   critical: "Notify within 15 min · Critical",
