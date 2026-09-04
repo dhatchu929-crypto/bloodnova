@@ -102,7 +102,7 @@ export type Database = {
           city: string
           created_at: string
           id: string
-          last_donation: string
+          last_donation: string | null
           name: string
           phone: string
         }
@@ -112,7 +112,7 @@ export type Database = {
           city: string
           created_at?: string
           id?: string
-          last_donation: string
+          last_donation?: string | null
           name: string
           phone: string
         }
@@ -122,7 +122,7 @@ export type Database = {
           city?: string
           created_at?: string
           id?: string
-          last_donation?: string
+          last_donation?: string | null
           name?: string
           phone?: string
         }
