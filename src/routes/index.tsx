@@ -88,11 +88,6 @@ interface BloodRequest {
   urgency: keyof typeof URGENCY_WINDOW;
 }
 
-function daysAgo(n: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
-}
 
 function haversine([lat1, lon1]: [number, number], [lat2, lon2]: [number, number]): number {
   const R = 6371;
@@ -149,20 +144,8 @@ function daysSince(dateStr: string): number {
   return Math.round((Date.now() - new Date(dateStr).getTime()) / 86400000);
 }
 
-const INITIAL_DONORS: Donor[] = [
-  { name: "Arjun Menon", group: "O-", city: "Chennai", phone: "9876543210", last: daysAgo(120), available: true },
-  { name: "Priya Raman", group: "A+", city: "Chennai", phone: "9876500011", last: daysAgo(30), available: true },
-  { name: "Karthik Iyer", group: "B+", city: "Bengaluru", phone: "9845012233", last: daysAgo(200), available: true },
-  { name: "Sneha Rao", group: "AB+", city: "Hyderabad", phone: "9912345678", last: daysAgo(15), available: false },
-  { name: "Vignesh S", group: "O+", city: "Coimbatore", phone: "9843211122", last: daysAgo(180), available: true },
-  { name: "Divya Nair", group: "O-", city: "Bengaluru", phone: "9900112233", last: daysAgo(400), available: true },
-  { name: "Rahul Verma", group: "A-", city: "Mumbai", phone: "9820098765", last: daysAgo(60), available: false },
-  { name: "Meera Pillai", group: "B-", city: "Chennai", phone: "9962233445", last: daysAgo(95), available: true },
-  { name: "Aditya Kumar", group: "AB-", city: "Delhi", phone: "9811223344", last: daysAgo(150), available: true },
-  { name: "Lakshmi Devi", group: "O+", city: "Vellore", phone: "9791122334", last: daysAgo(500), available: true },
-  { name: "Farhan Sheikh", group: "B+", city: "Kolkata", phone: "9831122445", last: daysAgo(45), available: true },
-  { name: "Ritika Sharma", group: "A+", city: "Pune", phone: "9765544332", last: daysAgo(365), available: false },
-];
+
+
 
 function EcgSvg() {
   return (
@@ -959,6 +942,8 @@ function Index() {
             />
           )}
         </div>
+
+        <ContactHistoryPanel entries={historyQuery.data ?? []} />
 
         <Explainer />
       </main>
