@@ -923,7 +923,8 @@ function Index() {
 
   const handleRunMatch = (request: BloodRequest) => {
     const hospitalCoord = CITIES[request.city];
-    const compatibleGroups = COMPAT[request.group];
+    const requestParent = parentGroup(request.group);
+    const compatibleGroups = COMPAT[requestParent];
 
     if (!hospitalCoord || !compatibleGroups) {
       showToast("Please select a valid blood group and hospital location.");
@@ -932,22 +933,25 @@ function Index() {
 
     const scored = donors
       .map((d) => {
-        if (!compatibleGroups.includes(d.group)) return null;
+        const donorParent = parentGroup(d.group);
+        if (!compatibleGroups.includes(donorParent)) return null;
         const dSince = daysSince(d.last);
         if (dSince !== null && dSince < 90) return null;
 
         const donorCoord = CITIES[d.city];
         if (!donorCoord) return null;
 
-        const base = d.group === request.group ? 100 : 80;
+        const isExact = donorParent === requestParent;
+        const base = isExact ? 100 : 80;
         const dist = haversine(donorCoord, hospitalCoord);
         const distPenalty = Math.min(dist / 2.5, 40);
         const availBonus = d.available ? 10 : -15;
         let score = Math.round(base - distPenalty + availBonus);
         score = Math.max(0, Math.min(100, score));
 
-        return { ...d, score, dist, daysSince: dSince, exact: d.group === request.group };
+        return { ...d, score, dist, daysSince: dSince, exact: isExact };
       })
+
       .filter((m): m is Match => m !== null)
       .sort((a, b) => b.score - a.score)
       .slice(0, 6);
