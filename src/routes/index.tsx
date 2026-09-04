@@ -70,14 +70,14 @@ interface Donor {
   group: string;
   city: string;
   phone: string;
-  last: string;
+  last: string | null;
   available: boolean;
 }
 
 interface Match extends Donor {
   score: number;
   dist: number;
-  daysSince: number;
+  daysSince: number | null;
   exact: boolean;
 }
 
@@ -140,8 +140,18 @@ function createSmsUrl(match: Match, request: BloodRequest): string {
   )}`;
 }
 
-function daysSince(dateStr: string): number {
+function daysSince(dateStr: string | null): number | null {
+  if (!dateStr) return null;
   return Math.round((Date.now() - new Date(dateStr).getTime()) / 86400000);
+}
+
+function donationStatusLabel(dateStr: string | null): string {
+  const d = daysSince(dateStr);
+  return d === null ? "First-time donor" : `last donated ${d}d ago`;
+}
+
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
 }
 
 
@@ -436,9 +446,11 @@ function RequestPanel({
 function DonorRegistryPanel({
   donors,
   onAddDonor,
+  onMarkDonated,
 }: {
   donors: Donor[];
   onAddDonor: (donor: Donor) => void;
+  onMarkDonated: (donor: Donor) => void;
 }) {
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
@@ -447,9 +459,10 @@ function DonorRegistryPanel({
   const [phone, setPhone] = useState("");
   const [last, setLast] = useState("");
   const [available, setAvailable] = useState("1");
+  const [firstTime, setFirstTime] = useState(false);
 
   const handleSubmit = () => {
-    if (!name || !phone || !last) {
+    if (!name || !phone || (!firstTime && !last)) {
       return;
     }
     onAddDonor({
@@ -457,12 +470,13 @@ function DonorRegistryPanel({
       group,
       city,
       phone,
-      last,
+      last: firstTime ? null : last,
       available: available === "1",
     });
     setName("");
     setPhone("");
     setLast("");
+    setFirstTime(false);
     setShowForm(false);
   };
 
@@ -492,9 +506,16 @@ function DonorRegistryPanel({
             <div className="min-w-0 flex-1">
               <div className="text-[13.5px] font-medium">{d.name}</div>
               <div className="text-[11px] text-muted-foreground">
-                {d.city} · last donated {daysSince(d.last)}d ago
+                {d.city} · {donationStatusLabel(d.last)}
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => onMarkDonated(d)}
+              className="shrink-0 rounded-[5px] border border-border bg-transparent px-2 py-1 font-mono text-[10px] uppercase tracking-[0.6px] text-muted-foreground transition-colors hover:border-mint hover:text-mint-text"
+            >
+              Mark donated
+            </button>
             <span
               className={`h-[7px] w-[7px] shrink-0 rounded-full ${
                 d.available ? "bg-mint" : "bg-text-faint"
@@ -541,12 +562,27 @@ function DonorRegistryPanel({
             />
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <InputField
-              label="Last donation date"
-              type="date"
-              value={last}
-              onChange={setLast}
-            />
+            <div className="flex flex-col gap-1.5">
+              <InputField
+                label="Last donation date"
+                type="date"
+                value={last}
+                onChange={setLast}
+                disabled={firstTime}
+              />
+              <label className="flex cursor-pointer items-center gap-2 text-[11.5px] text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={firstTime}
+                  onChange={(e) => {
+                    setFirstTime(e.target.checked);
+                    if (e.target.checked) setLast("");
+                  }}
+                  className="h-3.5 w-3.5 accent-[var(--mint)]"
+                />
+                First-time donor / never donated before
+              </label>
+            </div>
             <SelectField
               label="Currently available"
               value={available}
@@ -624,7 +660,7 @@ function MatchCard({
           {match.available ? "available now" : "not currently available"}
         </span>
         <span className="rounded-[20px] bg-surface-2 px-2 py-[3px] font-mono text-[10.5px] text-muted-foreground">
-          donated {match.daysSince}d ago
+          {match.daysSince === null ? "first-time donor" : `donated ${match.daysSince}d ago`}
         </span>
       </div>
       {notified && (
@@ -838,6 +874,18 @@ function Index() {
     }
   };
 
+  const handleMarkDonated = async (donor: Donor) => {
+    if (!donor.id) return;
+    try {
+      await markDonorDonatedToday(donor.id, todayIso());
+      await donorsQuery.refetch();
+      showToast(`${donor.name}'s donation recorded — next eligible in 90 days.`);
+    } catch (error) {
+      console.error(error);
+      showToast("Could not record the donation. Please try again.");
+    }
+  };
+
   const handleRunMatch = (request: BloodRequest) => {
     const hospitalCoord = CITIES[request.city];
     const compatibleGroups = COMPAT[request.group];
@@ -851,7 +899,7 @@ function Index() {
       .map((d) => {
         if (!compatibleGroups.includes(d.group)) return null;
         const dSince = daysSince(d.last);
-        if (dSince < 90) return null;
+        if (dSince !== null && dSince < 90) return null;
 
         const donorCoord = CITIES[d.city];
         if (!donorCoord) return null;
@@ -928,7 +976,11 @@ function Index() {
       <main className="mx-auto max-w-[1180px] px-4 py-7 md:px-8">
         <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[1.1fr_1fr]">
           <RequestPanel onRunMatch={handleRunMatch} />
-          <DonorRegistryPanel donors={donors} onAddDonor={handleAddDonor} />
+          <DonorRegistryPanel
+            donors={donors}
+            onAddDonor={handleAddDonor}
+            onMarkDonated={handleMarkDonated}
+          />
         </div>
 
         <div ref={resultsRef}>
