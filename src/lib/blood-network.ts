@@ -137,3 +137,18 @@ export async function fetchContactHistory(): Promise<ContactHistoryEntry[]> {
   if (error) throw error;
   return data ?? [];
 }
+
+export interface NetworkCounters {
+  requests: number;
+  notified: number;
+}
+
+export async function fetchCounters(): Promise<NetworkCounters> {
+  const [requests, notified] = await Promise.all([
+    supabase.from("blood_requests").select("id", { count: "exact", head: true }),
+    supabase.from("contact_log").select("id", { count: "exact", head: true }),
+  ]);
+  if (requests.error) throw requests.error;
+  if (notified.error) throw notified.error;
+  return { requests: requests.count ?? 0, notified: notified.count ?? 0 };
+}
