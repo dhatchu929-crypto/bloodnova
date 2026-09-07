@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -549,7 +549,7 @@ function DonorRegistryPanel({
               onClick={() => onMarkDonated(d)}
               className="shrink-0 rounded-[5px] border border-border bg-transparent px-2 py-1 font-mono text-[10px] uppercase tracking-[0.6px] text-muted-foreground transition-colors hover:border-mint hover:text-mint-text"
             >
-              Mark donated
+              Mark as donated today
             </button>
             <span
               className={`h-[7px] w-[7px] shrink-0 rounded-full ${
@@ -870,6 +870,7 @@ function ContactHistoryPanel({ entries }: { entries: ContactHistoryEntry[] }) {
 }
 
 function Index() {
+  const queryClient = useQueryClient();
   const donorsQuery = useQuery({ queryKey: ["donors"], queryFn: fetchDonors });
   const historyQuery = useQuery({ queryKey: ["contact-history"], queryFn: fetchContactHistory });
   const countersQuery = useQuery({ queryKey: ["counters"], queryFn: fetchCounters });
@@ -912,9 +913,14 @@ function Index() {
 
   const handleMarkDonated = async (donor: Donor) => {
     if (!donor.id) return;
+    const today = todayIso();
     try {
-      await markDonorDonatedToday(donor.id, todayIso());
-      await donorsQuery.refetch();
+      await markDonorDonatedToday(donor.id, today);
+      queryClient.setQueryData<Donor[]>(["donors"], (prev) =>
+        (prev ?? []).map((d) => (d.id === donor.id ? { ...d, last: today } : d)),
+      );
+      setMatches((prev) => prev.filter((m) => m.id !== donor.id));
+      await queryClient.invalidateQueries({ queryKey: ["donors"] });
       showToast(`${donor.name}'s donation recorded — next eligible in 90 days.`);
     } catch (error) {
       console.error(error);
