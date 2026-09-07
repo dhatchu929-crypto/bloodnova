@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   fetchContactHistory,
+  fetchCounters,
   fetchDonors,
   insertBloodRequest,
   insertContactLog,
@@ -871,6 +872,7 @@ function ContactHistoryPanel({ entries }: { entries: ContactHistoryEntry[] }) {
 function Index() {
   const donorsQuery = useQuery({ queryKey: ["donors"], queryFn: fetchDonors });
   const historyQuery = useQuery({ queryKey: ["contact-history"], queryFn: fetchContactHistory });
+  const countersQuery = useQuery({ queryKey: ["counters"], queryFn: fetchCounters });
   const donors: Donor[] = donorsQuery.data ?? [];
   const [matches, setMatches] = useState<Match[]>([]);
   const [lastUrgency, setLastUrgency] = useState<keyof typeof URGENCY_WINDOW>("critical");
@@ -880,8 +882,8 @@ function Index() {
     city: "Chennai",
     urgency: "critical",
   });
-  const [requestCount, setRequestCount] = useState(0);
-  const [notifiedCount, setNotifiedCount] = useState(0);
+  const requestCount = countersQuery.data?.requests ?? 0;
+  const notifiedCount = countersQuery.data?.notified ?? 0;
   const [notifiedIds, setNotifiedIds] = useState<Set<string>>(new Set());
   const [avgScore, setAvgScore] = useState("—");
   const [activeRequestId, setActiveRequestId] = useState<string | null>(null);
@@ -959,7 +961,6 @@ function Index() {
     setMatches(scored);
     setLastUrgency(request.urgency);
     setLastRequest(request);
-    setRequestCount((c) => c + 1);
     const avg = scored.length
       ? Math.round(scored.reduce((s, x) => s + x.score, 0) / scored.length)
       : 0;
@@ -975,7 +976,10 @@ function Index() {
       urgency: request.urgency,
       matchesFound: scored.length,
       avgScore: scored.length ? avg : null,
-    }).then((id) => setActiveRequestId(id));
+    }).then((id) => {
+      setActiveRequestId(id);
+      void countersQuery.refetch();
+    });
 
     setTimeout(() => {
       resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -983,10 +987,7 @@ function Index() {
   };
 
   const handleNotify = (match: Match, channel: "whatsapp" | "sms") => {
-    if (!notifiedIds.has(match.phone)) {
-      setNotifiedIds((prev) => new Set(prev).add(match.phone));
-      setNotifiedCount((c) => c + 1);
-    }
+    setNotifiedIds((prev) => new Set(prev).add(match.phone));
     void insertContactLog({
       requestId: activeRequestId,
       donorId: match.id ?? null,
@@ -994,7 +995,10 @@ function Index() {
       donorPhone: match.phone,
       channel,
       matchScore: match.score,
-    }).then(() => historyQuery.refetch());
+    }).then(() => {
+      void historyQuery.refetch();
+      void countersQuery.refetch();
+    });
     showToast(
       channel === "whatsapp"
         ? `WhatsApp opened for ${match.name}. Tap Send to deliver the message.`
