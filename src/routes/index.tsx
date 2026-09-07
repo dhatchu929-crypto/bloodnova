@@ -174,12 +174,17 @@ function createSmsUrl(match: Match, request: BloodRequest): string {
 
 function daysSince(dateStr: string | null): number | null {
   if (!dateStr) return null;
-  return Math.round((Date.now() - new Date(dateStr).getTime()) / 86400000);
+  const [y, m, d] = dateStr.slice(0, 10).split("-").map(Number);
+  const then = Date.UTC(y, (m ?? 1) - 1, d ?? 1);
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(0, Math.floor((today - then) / 86400000));
 }
 
 function donationStatusLabel(dateStr: string | null): string {
   const d = daysSince(dateStr);
-  return d === null ? "First-time donor" : `last donated ${d}d ago`;
+  if (d === null) return "First-time donor";
+  return d === 0 ? "donated today" : `last donated ${d}d ago`;
 }
 
 function todayIso(): string {
