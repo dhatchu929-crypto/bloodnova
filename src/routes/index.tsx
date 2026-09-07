@@ -175,7 +175,7 @@ function createSmsUrl(match: Match, request: BloodRequest): string {
 function daysSince(dateStr: string | null): number | null {
   if (!dateStr) return null;
   const [y, m, d] = dateStr.slice(0, 10).split("-").map(Number);
-  const then = Date.UTC(y, (m ?? 1) - 1, d ?? 1);
+  const then = Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1);
   const now = new Date();
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   return Math.max(0, Math.floor((today - then) / 86400000));
