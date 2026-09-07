@@ -155,9 +155,8 @@ function normalizeIndianPhone(phone: string): string {
   return digits;
 }
 
-function createDonorMessage(match: Match, request: BloodRequest): string {
-  const urgencyLabel = request.urgency.toUpperCase();
-  return `URGENT BLOOD REQUEST: ${request.units} unit(s) of ${request.group} blood needed in ${request.city}. You matched as ${match.group} donor (${match.dist} km away). Priority: ${urgencyLabel}. Please reply if you can donate immediately.`;
+function createDonorMessage(_match: Match, request: BloodRequest): string {
+  return `URGENT: ${request.group} blood needed at ${request.city}. You've been matched as a compatible donor. If you're able to donate today, please respond or call. Every donation saves a life. - AI Emergency Blood Network`;
 }
 
 function createWhatsAppUrl(match: Match, request: BloodRequest): string {
