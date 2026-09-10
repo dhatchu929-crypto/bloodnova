@@ -1,6 +1,6 @@
 # AI BLOOD EMERGENCY NETWORK
 
-AI BLOOD EMERGENCY NETWORK
+AI BLOOD EMERGENCY NETWORK-Vercel deployment
 
 This project was built with [Lovable](https://lovable.dev).
 
